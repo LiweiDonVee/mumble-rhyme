@@ -1,4 +1,4 @@
-from mumble_rhyme.model import assemble_completion, scored_token_positions
+from mumble_rhyme.model import assemble_completion, parse_proposals, scored_token_positions
 
 
 def test_each_model_has_its_own_pinned_weights_and_tokenizer():
@@ -100,6 +100,31 @@ def test_prompt_only_and_empty_offsets_are_not_scored():
 def test_completion_inserts_word_spaces_but_preserves_punctuation():
     assert assemble_completion("I feel", "alone", "tonight") == ("I feel alone tonight", 7)
     assert assemble_completion("I feel ", "alone", ", again") == ("I feel alone, again", 7)
+
+
+def test_proposals_accept_adjacent_arrays_inside_a_fence():
+    raw = 'Options [draft]:\n~~~json\n[" night ", "[echo]"]\n["night", "light", ""]\n~~~\nExtra: ["other"]'
+    assert parse_proposals(raw) == ["night", "[echo]", "light"]
+    assert parse_proposals('[]\n["night"]\n[2, "invalid"]\n["unrelated"]') == ["night"]
+    assert parse_proposals("1. night\n2. light") == []
+
+
+def test_proposal_gap_extraction_deduplicates_and_drops_an_empty_fill():
+    raw = (
+        '["I reached for my phone to unlock the door."]\n'
+        '["phone", "I reached for my to unlock the door."]\n'
+        '["i reached for my keys to unlock the door.", "I reached for my wallet", "bag to unlock the door."]'
+    )
+    result = parse_proposals(raw, left="I reached for my", right="to unlock the door.")
+    assert result == ["phone", "keys", "I reached for my wallet", "bag to unlock the door."]
+    assert parse_proposals(raw, left="I reached for my")[0] == "I reached for my phone to unlock the door."
+
+
+def test_proposal_gap_extraction_preserves_word_boundaries_and_attached_punctuation():
+    assert parse_proposals('["Inside with me", "In the home", "In the dark with me"]', left="In", right="me") == [
+        "Inside with me", "In the home", "the dark with",
+    ]
+    assert parse_proposals('["I feel alone, again", "I feel, again"]', left="I feel", right=", again") == ["alone"]
 
 
 def test_unload_releases_owned_references_and_unused_cuda_cache(monkeypatch):

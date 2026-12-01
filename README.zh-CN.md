@@ -6,7 +6,7 @@
 
 给非母语英语创作者用的本地歌词助手：用中文说出意思，获取英文补词或整句建议；由你决定哪些声音可以通押。提供 Python API、JSON CLI 和 stdio MCP，供人类或旗舰模型调用。
 
-**状态：0.3.1 可运行版本。** 发音规则、排序、MCP 已验证；本机 RTX 5080 的真实 Qwen3.5-9B 与 4B NF4 生成及评分已通过。实测记录见 [验证记录](docs/verification.md)。
+**状态：0.3.2 可运行版本。** 发音规则、排序、MCP 已验证；本机 RTX 5080 的真实 Qwen3.5-9B 与 4B NF4 生成及评分已通过。实测记录见 [验证记录](docs/verification.md)。
 
 ## 模型与范围
 
@@ -119,6 +119,8 @@ pronunciations:
 
 `left` / `right` 是空白处两侧的已有内容，`candidates` 只放要填入的片段。需要改写整句就把左右文留空，候选填完整一行。`target_syllables` 是**填入片段**的音节数软偏好；不满足也保留。中间填空时，发音比的是填入片段的末尾，而不是 `right` 的末尾。
 
+`suggest_lyrics` 会合并模型连续输出的 JSON 字符串数组。生成结果完整重复左右文时，工具取出中间片段再评分。原始模型输出仍可查看。如果韵脚查不到读音，音节数能确定的候选仍会按 `target_syllables` 加权。
+
 `strength` 默认 2.0，越大越重视韵脚；0 关闭韵脚加权（独立的音节数偏好仍会生效）。刚开始可试 0.5–3。没有任何韵脚硬门槛。
 
 ## 分数到底代表什么
@@ -187,4 +189,4 @@ rank_weight = softmax(score over the supplied candidate set)
 
 另发现系统 GraphicsPerfSvc 宿主占用约 54.4 GiB 提交内存，经用户授权重启并退出旧宿主后，原生 7.22 GiB 分配也成功了。因此不能把该现象一概归为固定 4 GiB 驱动上限。项目修复避免不必要的大申请，系统本身仍需足够提交余量。
 
-9B、4B 的默认搜索均在强制拒绝大于 4 GiB 的工厂申请的测试条件下通过；实际 fallback 单层最大搜索形状（批量8/长度2048）的 pairwise masked_fill 是 128 MiB。详见 [完整调查与实测](docs/windows-allocation.md)。更新后重启 MCP，确认 package_version=0.3.1；model_status.loading_warmup 会显示预热原始大小和实际大小。
+9B、4B 的默认搜索均在强制拒绝大于 4 GiB 的工厂申请的测试条件下通过；实际 fallback 单层最大搜索形状（批量8/长度2048）的 pairwise masked_fill 是 128 MiB。详见 [完整调查与实测](docs/windows-allocation.md)。更新后重启 MCP，确认 `model_status.package_version` 与安装版本一致。`model_status.loading_warmup` 会显示预热原始大小和实际大小。

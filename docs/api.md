@@ -51,7 +51,7 @@ There must be 1–32 nonempty candidates. `use_model=false` explicitly chooses `
 }
 ```
 
-`count` is 1–12 and limits the proposal search. It does not enumerate possible lyrics. Proposals are sampled, so repeats of a request can differ. Empty context requests a complete line; context requests a gap fill. The response reports requested/received counts, raw model proposal text, and search scope.
+`count` is 1–12 and limits the proposals returned for ranking. Proposals are sampled, so repeats of a request can differ. The adapter collects consecutive JSON string arrays from the first valid block and removes duplicates before applying the count limit. When an option echoes both complete context anchors, the adapter ranks the text between them. Empty context requests a complete line. The response reports requested and received counts, the original model output, and search scope.
 
 ## MCP setup
 
@@ -100,8 +100,8 @@ The service shares the same logic as CLI and MCP. Advanced Python/CLI ranking ca
 ## Read a result
 
 - `lm_mean_logprob`, `lm_sum_logprob`, `scored_tokens`: actual teacher-forced model scores; absent values in phonetic-only mode.
-- `rhyme.weight`: a positive phonetic weight, plus selected phones, per-position alignment, rule source, unknown words and pronunciation-search coverage.
-- `syllable_weight`: a separate soft meter preference.
+- `rhyme.weight`: a positive phonetic weight, plus selected phones, per-position alignment, rule source, unknown words and pronunciation-search coverage. `candidate_unknown_words` and `target_unknown_words` identify where the unknown words came from.
+- `syllable_weight`: a separate soft meter preference. If the rhyme target has no known reading, the meter still applies when all readings of the entire candidate agree on the syllable count.
 - `adjusted_score`: model score plus log rhyme/meter adjustments.
 - `rank_weight`: normalized over this candidate list only. Changing the list changes the weights.
 - `model`: model ID, exact revision, quantization, and load state when model scoring is used.

@@ -16,6 +16,7 @@ MODEL_SPECS = {
     "4b": ("Qwen/Qwen3.5-4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"),
 }
 MAX_INPUT_TOKENS = 2048
+_RIGHT_PUNCTUATION = ",.!?;:)]}"
 _RUNTIME_LOCK = threading.RLock()
 
 
@@ -47,7 +48,7 @@ def scored_token_positions(offsets, boundary):
 
 def assemble_completion(left, candidate, right):
     prefix = left + (" " if left and not left[-1].isspace() else "")
-    suffix = (" " if right and not right[0].isspace() and right[0] not in ",.!?;:)]}" else "") + right
+    suffix = (" " if right and not right[0].isspace() and right[0] not in _RIGHT_PUNCTUATION else "") + right
     return prefix + candidate + suffix, len(prefix)
 
 
@@ -338,7 +339,7 @@ class LocalModel:
                 repetition_penalty=1.05,
             )
             text = self.tokenizer.decode(output[0, inputs.input_ids.shape[1] :], skip_special_tokens=True)
-        candidates = parse_proposals(text)
+        candidates = parse_proposals(text, left=left, right=right)
         if not candidates:
             raise RuntimeError(f"Model returned no usable candidates. Raw output: {text[:500]}")
         return candidates[:count], text
@@ -408,16 +409,45 @@ class LocalModel:
         return result
 
 
-def parse_proposals(text):
-    # Parse the actual JSON array, tolerating code fences/prose without inventing options.
+def _strip_echoed_context(proposal, left, right):
+    # Require both literal, nonoverlapping anchors and the same word joins as scoring.
+    start, end = len(left), len(proposal) - len(right)
+    if not left or not right or start > end:
+        return proposal
+    if proposal[:start].casefold() != left.casefold() or proposal[end:].casefold() != right.casefold():
+        return proposal
+    gap = proposal[start:end]
+    if not gap:
+        return "" if right[0] in _RIGHT_PUNCTUATION else proposal
+    if gap[0].isspace() and (gap[-1].isspace() or right[0] in _RIGHT_PUNCTUATION):
+        return gap.strip()
+    return proposal
+
+
+def parse_proposals(text, *, left="", right=""):
+    # Recover the first block of string arrays. Once it starts, prose or an
+    # invalid array ends the block so unrelated JSON is not treated as lyrics.
     decoder = json.JSONDecoder()
-    for index, char in enumerate(text):
-        if char != "[":
-            continue
+    options = []
+    in_block = False
+    index = text.find("[")
+    while index != -1:
         try:
-            data, _ = decoder.raw_decode(text[index:])
+            data, end = decoder.raw_decode(text, index)
         except json.JSONDecodeError:
-            continue
+            data = None
         if isinstance(data, list) and all(isinstance(x, str) for x in data):
-            return list(dict.fromkeys(x.strip() for x in data if x.strip()))
-    return []
+            in_block = True
+            options.extend(data)
+            index = end
+            while index < len(text) and text[index].isspace():
+                index += 1
+            if not text.startswith("[", index):
+                break
+        elif in_block:
+            break
+        else:
+            index = text.find("[", index + 1)
+    left, right = left.strip(), right.strip()
+    candidates = (_strip_echoed_context(option.strip(), left, right) for option in options)
+    return list(dict.fromkeys(candidate for candidate in candidates if candidate))

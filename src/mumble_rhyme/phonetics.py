@@ -63,6 +63,10 @@ def dictionary():
     return cmudict.dict()
 
 
+def _words(text):
+    return WORD.findall(text.lower().replace("’", "'"))
+
+
 def split_syllables(phones):
     result = []
     for phone in phones:
@@ -146,7 +150,7 @@ class RhymeEngine:
         return max(0.3, math.exp(-0.23 * distance)), "default_similarity"
 
     def _variants(self, text):
-        words = WORD.findall(text.lower().replace("’", "'"))
+        words = _words(text)
         unknown = [w for w in words if not self.readings(w)]
         # An unknown at the end prevents inventing the sound of that ending.
         # An interior unknown marks a boundary; known trailing words can still rhyme.
@@ -163,6 +167,17 @@ class RhymeEngine:
             variants.append((phones, split_syllables(phones)))
         return variants, list(dict.fromkeys(unknown)), count > 32
 
+    def _unambiguous_syllable_count(self, text):
+        # Agreement per word establishes the full count across every reading,
+        # even when only the first 32 pronunciation combinations were retained.
+        total = 0
+        for word in _words(text):
+            counts = {len(split_syllables(reading)) for reading in self.readings(word)}
+            if len(counts) != 1:
+                return None
+            total += counts.pop()
+        return total
+
     def compare(self, candidate: str, target: str) -> dict:
         if not candidate.strip() or not target.strip():
             raise ValueError("Candidate and rhyme target must be nonempty")
@@ -172,7 +187,8 @@ class RhymeEngine:
             "candidate": candidate,
             "target": target,
             "unknown_words": list(dict.fromkeys(unknown_l + unknown_r)),
-            "syllable_count": None,
+            "candidate_unknown_words": unknown_l,
+            "target_unknown_words": unknown_r,
             "pronunciation_search_truncated": truncated_l or truncated_r,
             "pronunciation_pairs_considered": len(left) * len(right),
         }
@@ -183,6 +199,7 @@ class RhymeEngine:
                 "alignment": [],
                 "candidate_phones": [],
                 "target_phones": [],
+                "syllable_count": self._unambiguous_syllable_count(candidate) if left and not unknown_l else None,
                 "status": "unknown_pronunciation",
             }
         best = None

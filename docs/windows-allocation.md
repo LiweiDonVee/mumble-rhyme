@@ -72,4 +72,4 @@ The first two run actual NF4 load and the complete default beam20/top20/12-token
 
 The independent model check recomputes the returned path log probabilities; the cold MCP checks call search before any other model operation. CPU/meta regression tests confirm that ordinary allocations and small warmups are unchanged, another thread is unaffected, and the mode is restored after an exception.
 
-After updating, restart the MCP service and check `model_status.package_version=0.3.1`. The failed old project server was stopped for isolated testing; the client must create a fresh connection. If failures recur despite the cap, inspect the actual allocation and system commit rather than inferring a cause from the GPU free-memory number alone.
+After updating, restart the MCP service and check that `model_status.package_version` matches the installed package. The cap is available from 0.3.1 onward. The failed old project server was stopped for isolated testing; the client must create a fresh connection. If failures recur despite the cap, inspect the actual allocation and system commit rather than inferring a cause from the GPU free-memory number alone.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Recover proposals from consecutive JSON string arrays in their original order before deduplication and the requested count limit.
+- Extract the gap when a generated option repeats both supplied context anchors. Keep the raw model output for inspection.
+- Keep the meter preference for candidates with an unambiguous syllable count when the rhyme target has no known reading. Identify unknown candidate and target words separately.
+
 ## 0.3.1
 
 - Cap Windows Transformers' disposable allocator warmup at 256 MiB instead of requesting one model-sized block (7.22 GiB for 9B).

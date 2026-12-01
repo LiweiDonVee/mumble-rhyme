@@ -98,6 +98,14 @@ class LyricService:
         for row, weight in zip(rows, weights):
             row["rank_weight"] = weight / total
         rows.sort(key=lambda r: r["adjusted_score"], reverse=True)
+        warnings = []
+        unknown_target = rows[0]["rhyme"]["target_unknown_words"]
+        if unknown_target:
+            warnings.append("Unknown target pronunciation: " + ", ".join(unknown_target))
+        for row in rows:
+            unknown_candidate = row["rhyme"]["candidate_unknown_words"]
+            if unknown_candidate:
+                warnings.append(f"Unknown candidate pronunciation in {row['text']!r}: {', '.join(unknown_candidate)}")
         return {
             "candidates": rows,
             "scoring_mode": mode,
@@ -106,7 +114,7 @@ class LyricService:
             "model": self.model.status() if mode == "local_model" else None,
             "ranking_definition": "softmax(mean token log likelihood + strength * log(rhyme weight) "
             "+ log(syllable weight)); relative to this candidate set, not calibrated probabilities",
-            "warnings": ["Pronunciation unknown: " + r["text"] for r in rows if r["rhyme"]["unknown_words"]],
+            "warnings": warnings,
         }
 
     def suggest(

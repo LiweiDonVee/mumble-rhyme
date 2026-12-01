@@ -107,3 +107,36 @@ def test_unknown_prefix_does_not_claim_a_complete_syllable_count():
     rhyme = LyricService().compare("zzxyq fire", "night")
     assert rhyme["candidate_phones"] == ["F", "AY1", "R"]
     assert rhyme["syllable_count"] is None
+
+
+def test_meter_and_warnings_survive_an_unknown_rhyme_target():
+    result = LyricService().rank(
+        ["telephone", "phone", "zzxyq phone"], "zqvxx", target_syllables=1, use_model=False,
+    )
+    rows = {row["text"]: row for row in result["candidates"]}
+    assert result["candidates"][0]["text"] == "phone"
+    assert all(row["rhyme"]["status"] == "unknown_pronunciation" for row in rows.values())
+    assert len({row["rhyme"]["weight"] for row in rows.values()}) == 1
+    assert rows["phone"]["rhyme"]["syllable_count"] == 1
+    assert rows["telephone"]["rhyme"]["syllable_count"] == 3
+    assert rows["telephone"]["syllable_weight"] == pytest.approx(0.85**2)
+    assert rows["zzxyq phone"]["rhyme"]["syllable_count"] is None
+    assert rows["zzxyq phone"]["syllable_weight"] == 1
+    assert result["warnings"] == [
+        "Unknown target pronunciation: zqvxx", "Unknown candidate pronunciation in 'zzxyq phone': zzxyq",
+    ]
+
+
+def test_meter_fallback_checks_readings_beyond_the_rhyme_search_budget():
+    result = LyricService().rank(
+        ["read", "fyre"], "zqvxx", use_model=False, target_syllables=2,
+        profile={"pronunciations": {"fyre": ["F AY1 R"] * 32 + ["F AY1 ER0"]}},
+    )
+    rows = {row["text"]: row for row in result["candidates"]}
+    # Alternate vowels for "read" agree on one syllable. The last "fyre"
+    # reading differs, even though the retained rhyme variants all agree.
+    assert rows["read"]["rhyme"]["syllable_count"] == 1
+    assert rows["read"]["syllable_weight"] == pytest.approx(0.85)
+    assert rows["fyre"]["rhyme"]["pronunciation_search_truncated"]
+    assert rows["fyre"]["rhyme"]["syllable_count"] is None
+    assert rows["fyre"]["syllable_weight"] == 1
